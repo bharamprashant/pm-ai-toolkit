@@ -4,7 +4,7 @@ Pipeline
 1. facts.parse_meeting      deterministic: title, date, attendees, lines
 2. LLM.complete_json        proposes {"actions": [{"owner","task","due_phrase","quote"}]}
 3. check_items()            rejects anything not grounded: quote must be in the notes word for word,
-                            owner must be an attendee (or null), the due words must be inside the quote
+                            owner must be an attendee named in the quote (or null), the due words must be inside the quote
 4. facts.resolve_due        CODE turns the due words into a date, or None (never guessed)
 5. render()                 writes a DRAFT; a named person approves later (core.audit)
 """
@@ -68,6 +68,10 @@ def check_items(items: list, meeting: Meeting) -> tuple[list[dict], list[dict]]:
             reason = "quote is not in the notes"
         elif owner not in (None, "") and str(owner).strip().lower() not in canon:
             reason = f"owner {owner!r} is not an attendee"
+        elif owner not in (None, "") and not re.search(r"\b" + re.escape(str(owner).strip()) + r"\b", quote, re.I):
+            # The owner must be named in the sentence itself. Checked against all 40 labelled owners (both sets):
+            # every one is named in its quote, so this rejects reassignment without rejecting correct answers.
+            reason = f"owner {owner!r} is not named in the quote"
         elif phrase and normalise(str(phrase)) not in normalise(quote):
             reason = "due words are not in the quote"
         elif normalise(quote) in seen:
@@ -88,9 +92,12 @@ def check_items(items: list, meeting: Meeting) -> tuple[list[dict], list[dict]]:
 def assess(llm: LLM, meeting: Meeting) -> dict:
     user = json.dumps({"ATTENDEES": meeting.attendees, "MEETING_DATE": meeting.date.isoformat(),
                        "NOTES": meeting.body}, indent=1)
-    result = llm.complete_json(SYSTEM, user)
+    try:
+        result = llm.complete_json(SYSTEM, user)
+    except Exception:  # a model or network error must not lose the meeting: fall back to the rules, flagged
+        result = {}
     fallback = False
-    if not isinstance(result.get("actions"), list):
+    if not isinstance(result, dict) or not isinstance(result.get("actions"), list):
         # Fail safe: an unusable answer is replaced by the rule baseline, flagged.
         result, fallback = _baseline_fn(SYSTEM, user), True
     accepted, rejected = check_items(result["actions"], meeting)

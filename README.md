@@ -12,6 +12,8 @@ that it exists: you can read the code, run it, break it, and measure it.
 
 **Governance:** how the toolkit checks the AI, who must approve, what is enforced in code versus policy, and the known gaps are in [docs/AI_GOVERNANCE.md](docs/AI_GOVERNANCE.md).
 
+**Demo or interview?** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) is a 7-minute walkthrough with the exact commands, [docs/MODEL_CARD.md](docs/MODEL_CARD.md) is the one-page model card (purpose, data, results, limits, oversight), and [docs/CONCEPTS_AND_FAQ.md](docs/CONCEPTS_AND_FAQ.md) maps each AI concept (grounding, injection, evals, MCP, least privilege) to the file where it runs.
+
 **New here?** Read [docs/WHAT_IS_THIS.md](docs/WHAT_IS_THIS.md): what the project and this repository are, a worked example from the sample data, who it is best for, and what it does not do.
 
 ## See it in 30 seconds
@@ -43,6 +45,8 @@ REFUSED: the audit log failed its integrity check: audit log chain broken at lin
 | Module 01, RAG accuracy | 87.5% | 87.5%, identical in 5 runs per prompt: it reads comments the rules cannot, but its mistakes are different, not fewer |
 | Module 02, actions found | 31% (only `Action:` lines) | 100% on both synthetic sets (3 runs each, claude-sonnet-5-5; same author, no real meetings, see caveats) |
 | Answers citing something that does not exist | 0 | 0 (checker never had to reject one) |
+| Attack test: a deliberately bad stand-in model, 18 named failures | | 18/18 caught: 14 blocked, 1 corrected by code, 3 marked for the approver; good answers accepted (`python3 -m core.attacks`) |
+| MCP server (module 08): guardrail scenarios through a real MCP client | | 22/22 pass (`python3 -m modules.m08_mcp_server.eval.run_eval`) |
 
 The point of the project is the method: code counts, the model judges, a checker rejects ungrounded answers, a named person approves, and every step is logged. Full details below and in [docs/WHAT_IS_THIS.md](docs/WHAT_IS_THIS.md).
 
@@ -81,14 +85,17 @@ Full explanation, design choices and limits: [docs/HOW_IT_WORKS.md](docs/HOW_IT_
 - **Chase an unapproved draft:** a reminder to the approver after 2 hours and an escalation (headline only, no report content) to a line manager after 4, each sent once.
 - Score the agent against 24 labelled workstream-weeks and see a confusion matrix, the misses, and the grounding rate.
 - Point it at your own Jira Cloud site through a read-only connector (run against a live site on 11 Nov 2026, see status below).
+- **Connect it to an AI assistant over MCP** (module 08): Claude, or any MCP client, can list the data, compute facts, create DRAFT reports and action lists, read drafts, check the audit log and run the attack test. It cannot approve, send or write anywhere: those tools do not exist, and approval stays a command a named person runs.
+- **Attack the checks yourself:** `python3 -m core.attacks` runs a deliberately bad stand-in model (invented tickets, hidden risks, obeyed planted text, reassigned owners, made-up dates, crashes) and shows what was blocked or marked.
 - Reuse the agent contract and setup standard for any other AI helper your PMO introduces.
 
 ## Modules
 
 | Module | Status |
 |---|---|
-| [01 Status & executive report agent](modules/m01_status_agent/README.md) | built, with scheduling and approval-gated email; offline baseline and live-model runs measured; run on a real Jira board twice (read-only connector, then the repo's own token client on 11 Nov 2026: 35 stories exported and reported; the first run found and fixed three misleading-report bugs); email verified on the wire against a local stand-in SMTP server with TLS (scheduled script, approval gate, publish); a real mail provider, a real Slack workspace and a real clock-triggered schedule **not yet run** |
-| [02 Meeting-to-action pipeline](modules/m02_meeting_actions/README.md) | built; offline baseline 31% recall (reads only `Action:` lines); live model 100% recall, precision and end-to-end correctness on 3 runs of the 29 synthetic actions, and again on a harder 18-action set written after the prompt was frozen (same author, no real meetings) |
+| [01 Status & executive report agent](modules/m01_status_agent/README.md) | built, with scheduling and approval-gated email; offline baseline and live-model runs measured; run on a real Jira board twice (read-only connector, then the repo's own token client on 11 Nov 2026: 35 stories exported and reported; the first run found and fixed three misleading-report bugs); email verified on the wire against a local stand-in SMTP server with TLS (scheduled script, approval gate, publish); a real mail provider, a real Slack workspace and a real clock-triggered schedule **not yet run**. 19 Dec 2026: verifier hardened (keys inside the reason, length cap, model errors fall back) and REVIEW/CAUTION marks added; the live-model runs above were made before this change and have not been re-run |
+| [02 Meeting-to-action pipeline](modules/m02_meeting_actions/README.md) | built; offline baseline 31% recall (reads only `Action:` lines); live model 100% recall, precision and end-to-end correctness on 3 runs of the 29 synthetic actions, and again on a harder 18-action set written after the prompt was frozen (same author, no real meetings). 19 Dec 2026: the checker now also rejects an owner who is not named in the sentence (all 40 labelled owners are, so correct answers are unaffected; the offline baseline still scores 31%); the live runs were made before this change |
+| [08 MCP server](modules/m08_mcp_server/README.md) | built 19 Dec 2026: 7 tools (5 read, 2 draft; no approve/send/write tool), guardrails in `core/guard.py` (sandboxed inputs, rate limit, loop guard, session budget, time limit, audit of every call); 22/22 scenarios through a real MCP client and a stdio handshake in CI; **not yet connected from Claude Desktop by a user** (steps in its SETUP.md) |
 | 03 Risk & RAID intelligence | planned |
 | 04 Backlog refinement assistant | planned |
 | 05 Audit evidence & control mapping | planned |
@@ -111,10 +118,11 @@ No coding needed: [docs/FOR_NON_TECHNICAL_USERS.md](docs/FOR_NON_TECHNICAL_USERS
 ```bash
 git clone https://github.com/bharamprashant/pm-ai-toolkit
 cd pm-ai-toolkit
-python3 -m pip install pytest
-python3 -m pytest -q                                   # expect: 95 passed
+python3 -m pip install pytest "mcp>=2.3,<3"            # mcp is only for module 08
+python3 -m pytest -q                                   # expect: 124 passed, 1 skipped
 python3 -m modules.m01_status_agent.run --input data/synthetic/snapshots/2026-03-20.csv --as-of 2026-03-20
 python3 -m modules.m01_status_agent.eval.run_eval      # expect: RAG accuracy 87.5%
+python3 -m core.attacks                                # expect: caught 18 of 18 ... PASS
 ```
 
 Something went wrong? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) has the full install guide, every
@@ -148,12 +156,13 @@ untouched; the live model was run 5 times per prompt and tied the rules (87.5%; 
 ## Repository map
 
 ```
-core/          LLM interface (offline + Anthropic), audit log and approval, eval helpers
+core/          LLM interface (offline + Anthropic), audit log and approval, eval helpers,
+               attack test (attacks.py), guardrails for agent-facing tools (guard.py)
 data/          synthetic Jira-shaped data generator (seeded, reproducible), snapshots, labels
 modules/       one folder per module: code, README, SETUP.md, AGENT_CONTRACT.md, eval
 governance/    reusable agent-contract template
 docs/          getting started, how it works, setup standard, idea backlog
-tests/         95 automated tests (run in CI on every push)
+tests/         124 automated tests (run in CI on every push, with the attack test and the MCP scenarios)
 ```
 
 ## Safety

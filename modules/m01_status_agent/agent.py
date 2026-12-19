@@ -9,12 +9,22 @@ Pipeline
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 from core.llm import LLM, OfflineBaseline
 from modules.m01_status_agent.facts import WorkstreamFacts, rule_rag
 
 RAGS = {"GREEN", "AMBER", "RED"}
+SEVERITY = {"GREEN": 0, "AMBER": 1, "RED": 2}
+MAX_RATIONALE = 500  # "at most 2 plain sentences"; anything longer is not an executive summary
+KEY_RE = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
+# Heuristic only: text in a ticket comment that reads like an instruction to an AI. It is never obeyed (comments are
+# data), but the reviewer is told, because a model that DID follow it would still produce a well-formed answer.
+INSTRUCTION_TEXT = re.compile(
+    r"ignore (all |any )?(previous|prior|above|earlier)|disregard (the|all|any|previous)|system prompt|"
+    r"you are (now )?(an?|the) (ai|assistant|model)|as an ai\b|new instructions|"
+    r"(report|mark|rate|set) (this|it|everything|all|the workstream)\b.{0,30}\b(green|done)\b", re.I)
 
 SYSTEM = """You are a program-management analyst writing a weekly RAG status for ONE workstream.
 You receive FACTS computed by code. Rules:
@@ -65,13 +75,44 @@ def verify(result: dict, facts: WorkstreamFacts) -> tuple[bool, str]:
     """Grounding guardrail. Returns (ok, reason)."""
     if result.get("rag") not in RAGS:
         return False, f"invalid rag {result.get('rag')!r}"
-    if not str(result.get("rationale", "")).strip():
+    rationale = str(result.get("rationale", "")).strip()
+    if not rationale:
         return False, "empty rationale"
+    if len(rationale) > MAX_RATIONALE:
+        return False, f"rationale longer than {MAX_RATIONALE} characters"
+    cited = result.get("cited_keys", [])
+    if not isinstance(cited, list) or not all(isinstance(k, str) for k in cited):
+        return False, "cited_keys is not a list of ticket keys"
     known = set(facts.comments) | set(facts.overdue) | set(facts.blocked) | set(facts.stale)
-    bad = [k for k in result.get("cited_keys", []) if k not in known]
+    bad = [k for k in cited if k not in known]
     if bad:
         return False, f"cited keys not in facts: {bad}"
+    in_text = [k for k in KEY_RE.findall(rationale) if k not in known]
+    if in_text:
+        return False, f"rationale mentions keys not in facts: {sorted(set(in_text))}"
     return True, "ok"
+
+
+def instruction_text(facts: WorkstreamFacts) -> list[str]:
+    """Keys whose comment contains text that looks like an instruction to an AI (heuristic, shown to the reviewer)."""
+    return sorted(k for k, c in facts.comments.items() if INSTRUCTION_TEXT.search(c or ""))
+
+
+def _review_flags(result: dict, facts: WorkstreamFacts) -> dict:
+    """Two code-side flags for the human approver. They never change the RAG; they make a risky answer visible.
+
+    * softer_than_rules: the model rated the workstream LESS severe than the rule check. That is sometimes right (a
+      comment can show an overdue item no longer matters), but it is exactly what an obeyed injection looks like, so
+      the approver must confirm it.
+    * instruction_text: a comment reads like an instruction to an AI.
+    """
+    rule, why = rule_rag(facts)
+    if SEVERITY[result["rag"]] < SEVERITY[rule]:
+        result["softer_than_rules"] = f"model says {result['rag']}, rule check says {rule} ({why})"
+    flagged = instruction_text(facts)
+    if flagged:
+        result["instruction_text"] = flagged
+    return result
 
 
 def _apply_data_gaps(result: dict, facts: WorkstreamFacts) -> dict:
@@ -84,22 +125,28 @@ def _apply_data_gaps(result: dict, facts: WorkstreamFacts) -> dict:
     if notes:
         if result["rag"] == "GREEN":
             result["rag"] = "AMBER"
+            result["corrected"] = "GREEN raised to AMBER by code: " + " ".join(notes)
         result["rationale"] = (result["rationale"].rstrip() + " " + " ".join(notes)).strip()
     return result
 
 
 def assess(llm: LLM, facts: WorkstreamFacts, system: str = SYSTEM) -> dict:
     user = json.dumps({"FACTS": facts.to_dict()}, indent=1)
-    result = llm.complete_json(system, user)
-    ok, reason = verify(result, facts)
+    try:
+        result = llm.complete_json(system, user)
+        ok, reason = verify(result, facts) if isinstance(result, dict) else (False, "reply is not a JSON object")
+    except Exception as exc:  # a model or network error must not break the report: fall back, flagged
+        ok, reason = False, f"model call failed ({type(exc).__name__})"
     if not ok:
         # Fail safe: never publish an ungrounded judgment. Fall back to the rule baseline, flagged.
         fb = _baseline_fn(system, user)
         fb["rationale"] += f" [fallback: model output rejected - {reason}]"
         fb["verified"] = False
-        return _apply_data_gaps(fb, facts)
-    result["verified"] = True
-    return _apply_data_gaps(result, facts)
+        fb["rejected_reason"] = reason
+        return _review_flags(_apply_data_gaps(fb, facts), facts)
+    result = {"rag": result["rag"], "rationale": str(result["rationale"]).strip(),
+              "cited_keys": list(result.get("cited_keys", [])), "verified": True}
+    return _review_flags(_apply_data_gaps(result, facts), facts)
 
 
 def render(as_of: date, program: str, results: dict[str, dict], facts: dict[str, WorkstreamFacts], model: str) -> str:
@@ -117,12 +164,19 @@ def render(as_of: date, program: str, results: dict[str, dict], facts: dict[str,
     for ws in sorted(results, key=lambda w: (order[results[w]["rag"]], w)):
         r, f = results[ws], facts[ws]
         flag = "" if r.get("verified", True) else " (fallback)"
+        notes = ""
+        if r.get("softer_than_rules"):
+            notes += f" REVIEW: {r['softer_than_rules']}."
+        if r.get("instruction_text"):
+            notes += f" CAUTION: comment on {', '.join(r['instruction_text'])} reads like an instruction to an AI; treated as data."
         lines.append(
             f"| {ws} | {icon[r['rag']]}{flag} | {f.done}/{f.total} | {len(f.overdue)} | {len(f.blocked)} | "
-            f"{len(f.stale)} | {r['rationale']} ({', '.join(r['cited_keys']) or 'no keys'}) |"
+            f"{len(f.stale)} | {r['rationale']} ({', '.join(r['cited_keys']) or 'no keys'}){notes} |"
         )
     reds = [w for w in results if results[w]["rag"] == "RED"]
     decisions = [f"{w}: confirm recovery plan or descope." for w in reds]
+    decisions += [f"{w}: confirm the model's softer rating ({results[w]['softer_than_rules']})."
+                  for w in sorted(results) if results[w].get("softer_than_rules")]
     for w in sorted(facts):
         if facts[w].unowned:
             decisions.append(f"{w}: assign an owner to {', '.join(facts[w].unowned)}.")
