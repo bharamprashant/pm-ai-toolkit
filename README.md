@@ -45,7 +45,7 @@ REFUSED: the audit log failed its integrity check: audit log chain broken at lin
 | Module 01, RAG accuracy | 87.5% | 87.5%, identical in 5 runs per prompt: it reads comments the rules cannot, but its mistakes are different, not fewer |
 | Module 02, actions found | 31% (only `Action:` lines) | 100% on both synthetic sets (3 runs each, claude-sonnet-5-5; same author, no real meetings, see caveats) |
 | Answers citing something that does not exist | 0 | 0 (checker never had to reject one) |
-| Attack test: a deliberately bad stand-in model, 18 named failures | | 18/18 caught: 14 blocked, 1 corrected by code, 3 marked for the approver; good answers accepted (`python3 -m core.attacks`) |
+| Attack test: a deliberately bad stand-in model, 20 named failures | | 20/20 caught: 18 blocked, 2 marked for the approver (a believable excuse written on the late ticket itself; a status line turned into an ownerless action); good answers accepted, and a justified downgrade still allowed (`python3 -m core.attacks`) |
 | MCP server (module 08): guardrail scenarios through a real MCP client | | 22/22 pass (`python3 -m modules.m08_mcp_server.eval.run_eval`) |
 
 The point of the project is the method: code counts, the model judges, a checker rejects ungrounded answers, a named person approves, and every step is logged. Full details below and in [docs/WHAT_IS_THIS.md](docs/WHAT_IS_THIS.md).
@@ -122,7 +122,7 @@ python3 -m pip install pytest "mcp>=2.3,<3"            # mcp is only for module 
 python3 -m pytest -q                                   # expect: 124 passed, 1 skipped
 python3 -m modules.m01_status_agent.run --input data/synthetic/snapshots/2026-03-20.csv --as-of 2026-03-20
 python3 -m modules.m01_status_agent.eval.run_eval      # expect: RAG accuracy 87.5%
-python3 -m core.attacks                                # expect: caught 18 of 18 ... PASS
+python3 -m core.attacks                                # expect: caught 20 of 20 ... PASS
 ```
 
 Something went wrong? [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) has the full install guide, every

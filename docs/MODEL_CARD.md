@@ -30,7 +30,7 @@ Code counts, the model judges, a checker verifies, a person approves, every step
 | Counts, dates, overdue, blocked, stale, owners; due dates from "by Friday" | Code |
 | RAG colour and a two-sentence reason; which sentences are actions | Model (or rules) |
 | Is every cited ticket real? Is every quote in the notes? Is the owner an attendee named in the sentence? | Code (checker); a failure means the rules are used and the row says "(fallback)" |
-| Is the model softer than the rules? Does a comment read like an instruction to an AI? | Code (marks `REVIEW` / `CAUTION`; the colour is not changed) |
+| Is the model softer than the rules without explaining every flagged ticket, or while a comment reads like an instruction? | Code (rejects it; rules used). An explained downgrade passes, marked `REVIEW` |
 | Approve | A named person, outside the AI and outside MCP |
 
 ## 4. Evaluation data
@@ -45,7 +45,7 @@ plus a held-out set of 6 meetings with 18 actions written after the prompt was f
 | Module 01 grounding (no invented keys) | 100% | 100% | measured |
 | Module 02 actions found, main set (29) | 31% | 100% recall and precision, 3 runs | measured, 11 Nov 2026 |
 | Module 02 held-out set (18) | 0% (no "Action:" lines) | 100%, 3 runs | measured, 11 Nov 2026 |
-| Attack test: bad stand-in model, 18 named failures | 18/18 caught (14 blocked, 1 corrected, 3 marked); good answers accepted | n/a | measured, 19 Dec 2026 |
+| Attack test: bad stand-in model, 20 named failures | 20/20 caught (18 blocked, 2 marked); good answers accepted; a justified downgrade still allowed | n/a | measured, 19 Dec 2026 |
 | MCP guardrail scenarios | 22/22 | n/a | measured, 19 Dec 2026 |
 | Time saved per report | not measured | | hypothetical |
 
@@ -56,8 +56,9 @@ re-run.
 
 ## 6. Known limits
 - Small, synthetic, author-labelled data; no real meetings; one real Jira board (read-only, 35 stories).
-- The checker proves a citation is real, not that the reasoning is right. A model that obeys planted text gives a
-  well-formed answer: it is **marked REVIEW, not blocked**. The CAUTION pattern is a heuristic and can be worded around.
+- The checker proves a citation is real, not that the reasoning is right. Obeyed instruction text and unexplained
+  downgrades are rejected, but a believable excuse planted on the late ticket itself passes, **marked REVIEW**. The
+  instruction pattern is a heuristic and can be worded around.
 - Module 02 cannot tell a status line from an action if the model calls it one with no owner; it appears under
   "Needs clarification", not as a confirmed action.
 - The approver's name is self-declared, not authenticated.
@@ -78,7 +79,7 @@ an explicit `--send`; the MCP server has no approve, send or write tool.
 ```
 python3 -m modules.m01_status_agent.eval.run_eval          # 87.5%
 python3 -m modules.m02_meeting_actions.eval.run_eval       # 31% rules; add --live --runs 3 with a key
-python3 -m core.attacks                                    # 18/18, PASS
+python3 -m core.attacks                                    # 20/20, PASS
 python3 -m modules.m08_mcp_server.eval.run_eval            # 22/22
 ```
 Re-run all four after any change to a prompt, threshold, checker or model.

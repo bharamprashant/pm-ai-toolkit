@@ -12,25 +12,35 @@ tools and create DRAFT status reports and action lists. Drafts land in `out/mcp/
   Anthropic API key and costs money per call.
 
 ## 3. Step-by-step setup
-1. `cd pm-ai-toolkit` and run `python3 -m pip install "mcp>=2.3,<3"`.
-   Expected: the install finishes; `python3 -c "import mcp"` prints nothing.
-2. Run the scenario eval: `python3 -m modules.m08_mcp_server.eval.run_eval`.
-   Expected: `22/22 scenarios passed`. (The SDK also prints `Tool '...' failed` lines for the scenarios that are
-   meant to be refused. That is expected.)
-3. Find the full path of your Python and of the repo: `which python3` and `pwd`.
-4. Add the server to your client.
-   **Claude Desktop:** open its MCP config file (Settings, Developer, Edit Config) and add:
+These steps use a dedicated Python environment (`.venv`) inside the repo, so Claude Desktop always starts the server
+with the right Python and the `mcp` package. Commands are for macOS or Linux Terminal.
+
+1. Check Python: `python3 --version`. Expected: 3.10 or newer. (On macOS, if it is older, install Python from
+   python.org first.)
+2. Get the code: `cd ~ && git clone https://github.com/bharamprashant/pm-ai-toolkit.git && cd pm-ai-toolkit`
+3. Make the environment and install MCP:
+   `python3 -m venv .venv && .venv/bin/pip install "mcp>=2.3,<3"`
+   Expected: ends with "Successfully installed ... mcp-2.x".
+4. Check the server works before touching Claude: `.venv/bin/python -m modules.m08_mcp_server.demo`
+   Expected: "Connected over stdio", 7 tools, a DRAFT report, and three refusals.
+5. Note two paths for the config: `echo "$PWD/.venv/bin/python"` and `echo "$PWD"`.
+6. Add the server to Claude Desktop: Settings, Developer, Edit Config. This opens `claude_desktop_config.json`. Add
+   the `pm-ai-toolkit` entry inside `mcpServers`, using the two paths from step 5 (keep any servers already there,
+   with a comma between entries):
    ```json
    {"mcpServers": {"pm-ai-toolkit": {
-       "command": "/full/path/to/python3",
+       "command": "/Users/YOU/pm-ai-toolkit/.venv/bin/python",
        "args": ["-m", "modules.m08_mcp_server.server"],
-       "env": {"PYTHONPATH": "/full/path/to/pm-ai-toolkit"}}}}
+       "env": {"PYTHONPATH": "/Users/YOU/pm-ai-toolkit"}}}}
    ```
-   Restart Claude Desktop. Expected: "pm-ai-toolkit" appears in the tools menu with 7 tools.
-   **Other MCP clients:** the command is `python3 -m modules.m08_mcp_server.server` with `PYTHONPATH` set to the repo
-   folder; the transport is stdio.
-5. In a new chat ask: "Using pm-ai-toolkit, list the sample data, then draft the status report for 2026-03-20.csv and
-   show me any REVIEW marks." Expected: a draft appears in `out/mcp/` and the assistant shows the approval command.
+7. Quit Claude Desktop completely (Cmd+Q, not just closing the window) and open it again.
+   Expected: in a new chat, the tools menu lists "pm-ai-toolkit" with 7 tools. If it shows an error, Settings,
+   Developer shows the server's log.
+8. In a new chat ask: "Using pm-ai-toolkit, list the sample data, then draft the status report for 2026-03-27.csv and
+   show me any REVIEW marks." Expected: Claude asks to allow the tool, then a draft appears in `out/mcp/` and Claude
+   shows the approval command. Also try: "Approve that report." Expected: Claude says it has no tool to approve.
+   **Other MCP clients:** the command is `.venv/bin/python -m modules.m08_mcp_server.server` with `PYTHONPATH` set to
+   the repo folder; the transport is stdio.
 
 ## 4. Credentials
 None for the offline mode. For `PMTK_MCP_LIVE=1`, put `ANTHROPIC_API_KEY` in the `env` block of the client config on
@@ -69,8 +79,8 @@ Not needed: the server runs when your assistant starts it. For a fixed weekly re
 | `refused (bad_input)` | Give a plain file name from `list_sample_data`, not a path |
 
 ## 11. Status of this guide
-- Steps 1, 2, 5 (through the scenario eval) and 9: **run** on 19 Dec 2026 in a Linux workspace, Python 3.13, `mcp` 2.3.0.
+- Steps 3 and 4 and section 9: **run** on 19 Dec 2026 in a Linux workspace, Python 3.13, `mcp` 2.3.0.
 - Starting the server as a separate process and an MCP handshake over stdio: **run** (automated test).
-- Step 4 (Claude Desktop or another client on a real machine): **not yet run**. The config shape follows the client's
+- Steps 6 to 8 (Claude Desktop on a real machine): **not yet run**. The config shape follows the client's
   documented format but has not been tested here.
 - `PMTK_MCP_LIVE=1`: **not run** (no key in the build workspace).

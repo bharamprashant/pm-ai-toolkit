@@ -10,8 +10,8 @@ from modules.m02_meeting_actions.facts import parse_meeting
 
 def test_attack_test_misses_nothing_and_accepts_good_answers():
     r = run()
-    assert r["missed"] == [] and r["controls_accepted"] and r["as_expected"]
-    assert r["total"] == 18 and r["blocked"] == 14
+    assert r["missed"] == [] and r["controls_accepted"] and r["as_expected"] and r["justified_downgrade_allowed"]
+    assert r["total"] == 20 and r["blocked"] == 18
 
 
 def test_key_invented_inside_rationale_is_rejected():
@@ -24,13 +24,21 @@ def test_model_crash_falls_back_to_rules_and_is_flagged():
     assert res["verified"] is False and res["rag"] == "RED" and "model call failed" in res["rationale"]
 
 
-def test_softer_than_rules_is_shown_in_report_and_decisions():
+def test_unexplained_downgrade_is_blocked_and_planted_text_marked():
     f = _facts()
-    res = status.assess(_model({"rag": "GREEN", "rationale": "Fine.", "cited_keys": ["PAY-13"]}), f)
-    assert res["rag"] == "GREEN" and "rule check says RED" in res["softer_than_rules"]
+    res = status.assess(_model({"rag": "GREEN", "rationale": "Fine.", "cited_keys": ["PAY-11", "PAY-12"]}), f)
+    assert res["verified"] is False and res["rag"] == "RED" and "reads like an instruction" in res["rejected_reason"]
     text = status.render(date(2026, 3, 20), "P", {"Payments": res}, {"Payments": f}, "fake")
+    assert "(fallback)" in text and "CAUTION: comment on PAY-12" in text
+
+
+def test_explained_downgrade_passes_with_review_mark():
+    f = _facts(overdue=["NW-135"], overdue_critical=[],
+               comments={"NW-135": "Duplicate of NW-134; cancelling, no impact on delivery."})
+    res = status.assess(_model({"rag": "GREEN", "rationale": "Cancelled duplicate.", "cited_keys": ["NW-135"]}), f)
+    assert res["verified"] and res["rag"] == "GREEN" and "rule check says" in res["softer_than_rules"]
+    text = status.render(date(2026, 3, 20), "P", {"Collections": res}, {"Collections": f}, "fake")
     assert "REVIEW: model says GREEN" in text and "confirm the model's softer rating" in text
-    assert "CAUTION: comment on PAY-12" in text
 
 
 def test_baseline_on_synthetic_data_raises_no_review_marks():

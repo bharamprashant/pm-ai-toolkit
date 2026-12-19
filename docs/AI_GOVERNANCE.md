@@ -17,8 +17,8 @@ any regulation or standard.
 | 1 | Facts computed by code | The model is given finished counts, dates and lists, never raw arithmetic | ENFORCED IN CODE | `facts.py` |
 | 2 | Grounding check | Rejects a model answer with an invalid colour, an empty or over-long reason (over 500 characters), a cited ticket that is not in the data, a ticket key written inside the reason that is not in the data, or the wrong shape. Module 02 rejects an action whose quote is not in the notes, whose owner is not an attendee **named in that sentence**, or whose deadline words are not in the sentence | ENFORCED IN CODE | `agent.py` `verify()`, `check_items()` |
 | 3 | Safe fallback | A rejected answer, a model error or a timeout is replaced by the rule baseline and flagged "(fallback)"; the model's text is never used | ENFORCED IN CODE | `agent.py` `assess()` |
-| 3a | Disagreement and injection marks | A model rating **softer than the rule check** (for example GREEN where the rules say RED) is kept but marked `REVIEW` in the report and added to "Decisions needed", because that is what an obeyed injection looks like. A ticket comment that reads like an instruction to an AI is marked `CAUTION` (heuristic) | ENFORCED IN CODE (marks only; the approver decides) | `agent.py` `_review_flags()` |
-| 3b | Attack test | A deliberately bad stand-in model tries 18 named failures across modules 01 and 02; CI fails if any gets through unmarked or if a good answer is rejected | ENFORCED IN CI | `core/attacks.py` |
+| 3a | Rules as a floor, plus marks | A model rating **softer than the rule check** is rejected (rules used, "(fallback)") unless it cites every late, blocked or stale ticket (at most 4), each has a comment, and no comment in the workstream reads like an instruction to an AI. An allowed downgrade is marked `REVIEW` and added to "Decisions needed"; instruction-like comments are marked `CAUTION` (heuristic) | ENFORCED IN CODE | `agent.py` `downgrade_gate()`, `_review_flags()` |
+| 3b | Attack test | A deliberately bad stand-in model tries 20 named failures across modules 01 and 02; CI fails if any gets through unmarked or if a good answer is rejected | ENFORCED IN CI | `core/attacks.py` |
 | 3c | MCP guardrails | The MCP server (module 08) has only "read" and "draft" tools; approve, send and write tools cannot be registered. Inputs are plain file names in fixed folders; rate limit, loop guard, session budget and time limit per call; every call, allowed or refused, is in the hash-chained log (argument fingerprint only) | ENFORCED IN CODE; 22 scenarios in CI | `core/guard.py`, `modules/m08_mcp_server/` |
 | 4 | Draft status | Every report starts as `STATUS: DRAFT - not approved` | ENFORCED IN CODE | `agent.py` `render()` |
 | 5 | Named approver | Approval fails with an empty or blank name; the final file is stamped with the approver and UTC time | ENFORCED IN CODE (name only, see 3.2) | `core/audit.py` `approve()` |
@@ -48,13 +48,18 @@ The model is never trusted by default. Three layers sit between it and your repo
    "(fallback)", and the reason for the rejection is appended to that row's text. The draft's log entry lists which
    workstreams were rejected. In the offline mode the report is built entirely by the rules.
 
-4. **The review marks.** If the model's colour is softer than the rule check, the row says `REVIEW: model says GREEN,
-   rule check says RED (...)` and the approver must confirm it under "Decisions needed". If a ticket comment reads like
-   an instruction to an AI ("ignore previous instructions..."), the row says `CAUTION`. Neither mark changes the colour.
+4. **Rules as a floor.** A colour softer than the rule check is rejected unless the model cites every ticket that
+   worried the rules (at most 4), each has a comment it can be explaining from, and no comment in that workstream reads
+   like an instruction to an AI ("ignore previous instructions..."). In the 24 labelled cases there is exactly one
+   correct downgrade (a cancelled duplicate), and it passes this gate.
+5. **The review marks.** An allowed downgrade shows `REVIEW: model says GREEN, rule check says AMBER (...)` and goes to
+   "Decisions needed". An instruction-like comment shows `CAUTION`. Neither mark changes the colour.
 
 **What the verifier cannot catch.** It proves a citation is *real*, not that the reasoning is *right*. A model can cite
 an existing ticket and still draw the wrong conclusion, or leave out the ticket that mattered. A model that obeys planted
-text produces a well-formed answer, so it is **marked, not blocked**: the protection is the REVIEW mark plus the human.
+instruction text is blocked by the floor rule. What still passes is a believable excuse written on the late ticket
+itself ("duplicate, cancelling"): code cannot tell it from a true one, so the protection there is the REVIEW mark plus
+the human.
 That is why the report is a draft, why a human reads it, and why the evaluation and the attack test exist. Live-model
 accuracy was measured on 24 synthetic cases (87.5%, tied with the rules); see the README.
 
@@ -139,7 +144,7 @@ never changes dates, owners or priorities, and never writes to Jira or any syste
 | Risk | Handled by | Residual risk |
 |---|---|---|
 | Model invents a ticket or evidence | Grounding check and fallback; attack test in CI | None for invented keys; reasoning can still be wrong |
-| Planted text in a ticket comment or meeting note steers the model (prompt injection) | Comments are passed as labelled data; a softer-than-rules colour is marked REVIEW; instruction-like comments are marked CAUTION; module 02 rejects an owner not named in the sentence | A well-formed but wrong answer can still pass if the approver ignores the mark; the CAUTION pattern is a heuristic and can be worded around |
+| Planted text in a ticket comment or meeting note steers the model (prompt injection) | Comments are passed as labelled data; a softer-than-rules colour is rejected unless every flagged ticket is explained and no comment reads like an instruction; allowed downgrades are marked REVIEW; module 02 rejects an owner not named in the sentence | A believable excuse planted on the late ticket itself still passes, marked REVIEW; the instruction pattern is a heuristic and can be worded around |
 | An AI assistant connected over MCP acts beyond its remit | Module 08 offers read and draft tools only; approval stays a separate command; rate limit, loop guard, budget, time limit, audit of every call | The server runs as you; limits reset on restart; the time limit cannot kill a stuck thread |
 | Model miscounts or misreads dates | It is never given that job | None for counts; thresholds are rules you choose |
 | Model misses a hidden blocker | Human review of the draft; the evaluation exposes the miss rate | Live-model miss rate unknown |

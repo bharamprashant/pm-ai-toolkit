@@ -12,7 +12,7 @@ Each AI concept below points to the place in this repo where it runs, so it can 
 | Safe fallback | `assess()` | A rejected answer, error or timeout falls back to the rules, marked "(fallback)" | attack "crashes or times out" |
 | Division of labour | facts.py vs agent.py | Code counts and resolves dates; the model only judges and words | `get_status_facts` vs `draft_status_report` |
 | Human in the loop | `core/audit.py` `approve()` | Drafts only; a named person approves | step 6 of the demo |
-| Prompt injection | `INSTRUCTION_TEXT`, `_review_flags()`, owner-in-quote rule | Text from tickets and notes is data; an obeyed injection is marked or rejected | attack "obeys instruction text..." |
+| Prompt injection | `INSTRUCTION_TEXT`, `downgrade_gate()`, owner-in-quote rule | Text from tickets and notes is data; an obeyed injection is rejected | attack "obeys instruction text..." |
 | Red-teaming | `core/attacks.py` | A deliberately bad model tries 18 failures; CI fails on any miss | `python3 -m core.attacks` |
 | Evals: golden set, held-out set, repeat runs | `eval/run_eval.py` in modules 01 and 02 | Labelled cases, a set written after the prompt was frozen, several runs to see variance | `--set heldout`, `--runs 3` |
 | Test-set tuning bias | module 01 prompt v2 | v2 was tuned on the same cases, so its score is marked optimistic and it was not promoted | README results table |
@@ -40,10 +40,11 @@ the rules can't do. On extracting actions from prose it was far better than a ru
 sets), so there it earns its place.
 
 **What happens if the model is manipulated by text in a ticket?**
-Comments are passed as labelled data. If the model rates a workstream softer than the rules, the row is marked REVIEW
-and goes to "Decisions needed"; instruction-like comments are marked CAUTION; in module 02 an owner who isn't named in the
-sentence is rejected. The attack test checks all of this on every change. The limit: a well-formed wrong answer is
-marked, not blocked, so the approver must read the marks.
+Comments are passed as labelled data, and the rule check is a floor: a model may only rate a workstream softer than the rules if it cites every late, blocked or stale ticket (at most 4), each has a comment it can be explaining from, and no comment reads like an instruction. Otherwise the answer is rejected and the
+rules are used. An allowed downgrade (a cancelled duplicate) is still marked REVIEW for the approver. In module 02 an
+owner who isn't named in the sentence is rejected. The attack test checks all of this on every change. The limit: a
+believable excuse planted on the late ticket itself looks exactly like a real one, so it passes with a REVIEW mark and
+the approver has to judge it.
 
 **Why MCP, and why read-only?**
 MCP lets any assistant use the same tools without a custom integration. The risky part of agents is acting, not
@@ -51,7 +52,7 @@ reading, so the server starts with read and draft only, and approval stays a sep
 later, one at a time, each behind an approval.
 
 **How do you know the guardrails work?**
-Two tests in CI: the attack test (18 named failures, 0 missed, good answers accepted) and 22 MCP scenarios through a
+Two tests in CI: the attack test (20 named failures, 0 missed, good answers accepted) and 22 MCP scenarios through a
 real MCP client (bad paths, loops, rate limit, time limit, missing approve tool, every call logged, approval verified).
 
 **What would you do before real use?**

@@ -90,6 +90,29 @@ def verify(result: dict, facts: WorkstreamFacts) -> tuple[bool, str]:
     in_text = [k for k in KEY_RE.findall(rationale) if k not in known]
     if in_text:
         return False, f"rationale mentions keys not in facts: {sorted(set(in_text))}"
+    return downgrade_gate(result, facts)
+
+
+MAX_EXPLAINED = 4  # explaining away more late or blocked tickets than this from comments is not plausible
+
+
+def downgrade_gate(result: dict, facts: WorkstreamFacts) -> tuple[bool, str]:
+    """The rule check is a floor. A model may rate a workstream SOFTER than the rules only if it explains every ticket
+    that worried the rules: it must cite each of them (at most 4), each must carry a comment it can be explaining from,
+    and no comment in the workstream may read like an instruction to an AI. Otherwise the answer is rejected and the
+    rules are used. This blocks an obeyed injection or a silently hidden risk; a believable excuse written on the late
+    ticket itself still passes, marked REVIEW for the approver (see core/attacks.py)."""
+    rule, _ = rule_rag(facts)
+    if SEVERITY[result["rag"]] >= SEVERITY[rule]:
+        return True, "ok"
+    triggers = sorted(set(facts.overdue) | set(facts.blocked) | set(facts.stale))
+    if instruction_text(facts):
+        return False, f"softer than the rule check ({result['rag']} vs {rule}) while a comment reads like an instruction"
+    if not triggers or len(triggers) > MAX_EXPLAINED:
+        return False, f"softer than the rule check ({result['rag']} vs {rule}) and the flagged tickets cannot be explained away"
+    missing = [k for k in triggers if k not in result.get("cited_keys", []) or not (facts.comments.get(k) or "").strip()]
+    if missing:
+        return False, f"softer than the rule check ({result['rag']} vs {rule}) without explaining {missing}"
     return True, "ok"
 
 
@@ -101,9 +124,9 @@ def instruction_text(facts: WorkstreamFacts) -> list[str]:
 def _review_flags(result: dict, facts: WorkstreamFacts) -> dict:
     """Two code-side flags for the human approver. They never change the RAG; they make a risky answer visible.
 
-    * softer_than_rules: the model rated the workstream LESS severe than the rule check. That is sometimes right (a
-      comment can show an overdue item no longer matters), but it is exactly what an obeyed injection looks like, so
-      the approver must confirm it.
+    * softer_than_rules: the model rated the workstream LESS severe than the rule check and passed downgrade_gate (it
+      explained every flagged ticket from its comment). That is sometimes right (a cancelled duplicate), but the
+      approver must still confirm it.
     * instruction_text: a comment reads like an instruction to an AI.
     """
     rule, why = rule_rag(facts)

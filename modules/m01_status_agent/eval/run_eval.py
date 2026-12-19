@@ -31,13 +31,15 @@ COMMENT_ONLY = {"hidden_blocker", "false_alarm"}
 def evaluate(llm, system: str = agent.SYSTEM) -> dict:
     labels = json.loads((DATA / "labels.json").read_text())
     pairs, comment_pairs, grounded, total = [], [], 0, 0
-    misses = []
+    misses, rejected = [], []
     for snap, per_ws in labels.items():
         facts = compute_facts(load_issues(DATA / "snapshots" / f"{snap}.csv"), date.fromisoformat(snap))
         for ws, lab in per_ws.items():
             res = agent.assess(llm, facts[ws], system)
             total += 1
             grounded += bool(res.get("verified"))
+            if not res.get("verified"):
+                rejected.append(f"{snap} {ws}: {res.get('rejected_reason', '?')}")
             pair = (res["rag"], lab["expected_rag"])
             pairs.append(pair)
             if lab["archetype"] in COMMENT_ONLY:
@@ -48,7 +50,7 @@ def evaluate(llm, system: str = agent.SYSTEM) -> dict:
     return {
         "model": llm.name, "cases": total, "accuracy": accuracy(pairs),
         "comment_only_cases": len(comment_pairs), "comment_only_accuracy": accuracy(comment_pairs),
-        "grounding_rate": grounded / total, "misses": misses,
+        "grounding_rate": grounded / total, "misses": misses, "rejected": rejected,
         "confusion": {k: dict(v) for k, v in confusion(pairs).items()},
     }
 
@@ -59,7 +61,10 @@ def show(r: dict) -> None:
     print(f"cases: {r['cases']}")
     print(f"RAG accuracy: {pct(r['accuracy'])}")
     print(f"comment-only cases ({r['comment_only_cases']}): {pct(r['comment_only_accuracy'])}")
-    print(f"grounding rate (no invented keys): {pct(r['grounding_rate'])}")
+    print(f"grounding rate (no invented keys): {pct(r['grounding_rate'])}"
+          f"  - answers that passed every check; {len(r.get('rejected', []))} rejected and replaced by the rules")
+    for x in r.get("rejected", []):
+        print(f"  rejected: {x}")
     from collections import Counter
     table = {k: Counter(v) for k, v in r["confusion"].items()}
     print(format_confusion({k: table.get(k, Counter()) for k in labels}, labels))
