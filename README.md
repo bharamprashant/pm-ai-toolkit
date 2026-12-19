@@ -119,7 +119,7 @@ No coding needed: [docs/FOR_NON_TECHNICAL_USERS.md](docs/FOR_NON_TECHNICAL_USERS
 git clone https://github.com/bharamprashant/pm-ai-toolkit
 cd pm-ai-toolkit
 python3 -m pip install pytest "mcp>=2.3,<3"            # mcp is only for module 08
-python3 -m pytest -q                                   # expect: 124 passed, 1 skipped
+python3 -m pytest -q                                   # expect: 125 passed, 1 skipped
 python3 -m modules.m01_status_agent.run --input data/synthetic/snapshots/2026-03-20.csv --as-of 2026-03-20
 python3 -m modules.m01_status_agent.eval.run_eval      # expect: RAG accuracy 87.5%
 python3 -m core.attacks                                # expect: caught 20 of 20 ... PASS
@@ -162,7 +162,7 @@ data/          synthetic Jira-shaped data generator (seeded, reproducible), snap
 modules/       one folder per module: code, README, SETUP.md, AGENT_CONTRACT.md, eval
 governance/    reusable agent-contract template
 docs/          getting started, how it works, setup standard, idea backlog
-tests/         124 automated tests (run in CI on every push, with the attack test and the MCP scenarios)
+tests/         125 automated tests (run in CI on every push, with the attack test and the MCP scenarios)
 ```
 
 ## Safety

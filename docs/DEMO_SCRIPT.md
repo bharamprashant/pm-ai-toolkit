@@ -6,8 +6,12 @@ Everything below runs on synthetic data with no accounts, no API key and no cost
 ## Before the call (5 minutes, once)
 1. Open the repo in GitHub Codespaces (green "Code" button, Codespaces tab) or a terminal with Python 3.10+.
 2. `python3 -m pip install pytest "mcp>=2.3,<3"`
-3. `rm -rf out && python3 -m pytest -q` - expect `124 passed, 1 skipped`.
+3. `rm -rf out && python3 -m pytest -q` - expect `125 passed, 1 skipped`.
 4. Keep the README open in a browser tab as a fallback: its "See it in 30 seconds" block shows the same output.
+
+On a machine set up with `modules/m08_mcp_server/SETUP.md` (a `.venv` in the repo), use `.venv/bin/python` wherever
+this script says `python3`, and run `git pull` first. Restart Claude Desktop (Cmd+Q) after a pull so it starts the new
+server code.
 
 ## 1. The problem (30 seconds, no screen)
 "Weekly status reports eat PM time, and the two shortcuts both fail. Let a model do it all and it miscounts and cites
@@ -81,8 +85,13 @@ what the assistant may do. That's in my code: two tiers only, read and draft, so
 registered. Inputs are sandboxed, there's a rate limit, a loop guard, a budget and a time limit, and every call,
 allowed or refused, is in the hash-chained log. Read-only first, writes only behind a human."
 
-If Claude Desktop is set up (see `modules/m08_mcp_server/SETUP.md`), show the same in Claude instead: "list the sample
-data, draft the 2026-03-27 report, and show me any review marks."
+If Claude Desktop is set up (see `modules/m08_mcp_server/SETUP.md`), show it in Claude instead. Ask, one at a time:
+1. "Using pm-ai-toolkit, list the sample data, then draft the status report for 2026-03-27.csv and show any REVIEW marks."
+2. "Approve it." Claude has no tool for that, so it says so and points to the command a person runs.
+3. "Run the attack test and summarise what was blocked."
+4. "Verify the audit log."
+Claude asks permission the first time it uses each tool; allow it. Asking the same thing four times in a row is refused by
+the loop guard, which is itself worth showing.
 
 ## 6. Trust, but verify the trail (1 minute)
 ```

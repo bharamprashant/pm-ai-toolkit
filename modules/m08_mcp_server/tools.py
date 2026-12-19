@@ -97,7 +97,7 @@ class Toolkit:
             from core.attacks import run
             r = run()
             return {k: r[k] for k in ("total", "caught", "blocked", "corrected", "flagged", "missed",
-                                      "controls_accepted")} | {
+                                      "controls_accepted", "justified_downgrade_allowed")} | {
                 "rows": [{k: x[k] for k in ("module", "attack", "outcome", "reason")} for x in r["rows"]],
                 "what_this_is": "a stand-in bad model tries named failures; a design check, not a benchmark"}
         return self.guard.call("run_attack_test", {}, go)
@@ -118,7 +118,7 @@ class Toolkit:
                     "review_marks": {w: {k: r[k] for k in ("softer_than_rules", "instruction_text", "corrected")
                                          if k in r} for w, r in results.items()
                                      if any(k in r for k in ("softer_than_rules", "instruction_text", "corrected"))},
-                    "next_step": "A named person approves outside the assistant: python -m modules.m01_status_agent.run "
+                    "next_step": "A named person approves outside the assistant: python3 -m modules.m01_status_agent.run "
                                  f"--out {self._rel(self.out)} --approve {self._rel(draft)} --approver \"Your Name\""}
         return self.guard.call("draft_status_report", {"snapshot": snapshot, "as_of": as_of}, go)
 
@@ -137,7 +137,7 @@ class Toolkit:
                             accepted=len(res["actions"]), rejected=len(res["rejected"]), fallback=res["fallback"])
             return {"status": "DRAFT - not approved", "draft": draft.name, "actions": res["actions"],
                     "rejected_by_checker": res["rejected"], "used_fallback": res["fallback"],
-                    "next_step": "A named person approves outside the assistant: python -m modules.m02_meeting_actions.run "
+                    "next_step": "A named person approves outside the assistant: python3 -m modules.m02_meeting_actions.run "
                                  f"--out {self._rel(self.out)} --approve {self._rel(draft)} --approver \"Your Name\""}
         return self.guard.call("extract_meeting_actions", {"notes": notes}, go)
 
