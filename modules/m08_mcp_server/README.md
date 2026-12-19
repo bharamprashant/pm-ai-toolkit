@@ -50,8 +50,8 @@ Offline rules are used by default (no key, no cost). `PMTK_MCP_LIVE=1` switches 
 - `tests/test_m08.py` also starts the server as a separate process and completes an MCP handshake over stdio
   (protocol version 2026-07-28, Python SDK `mcp` 2.3).
 
-**Not yet done:** connecting it from Claude Desktop or Claude Code on a real machine. The steps are in
-[SETUP.md](SETUP.md) and are marked untested until someone has followed them.
+**Connected from Claude on a real machine** on 19 Dec 2026 (Intel MacBook Pro): Claude listed the data, created a
+DRAFT report and verified the audit log through the server. Steps in [SETUP.md](SETUP.md).
 
 ## Known limits
 

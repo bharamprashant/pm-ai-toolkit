@@ -62,6 +62,6 @@ Run it on real, approved data with an independent labeller; log the prompt versi
 ## What not to claim
 - No real meetings were tested; one real Jira board was (read-only, 35 stories).
 - The live-model runs (6 and 11 Nov 2026) were made before the 19 Dec 2026 checker changes and were not re-run.
-- The MCP server was tested through the official Python client and a stdio handshake, not yet from Claude Desktop.
+- The MCP server runs locally for one person (no login); it was connected from Claude on one Mac, not deployed for a team.
 - Time saved is not measured.
 - Labels and test cases are written by the author: these are design checks, not benchmarks.

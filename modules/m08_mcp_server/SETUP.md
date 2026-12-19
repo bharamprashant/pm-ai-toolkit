@@ -76,11 +76,14 @@ Not needed: the server runs when your assistant starts it. For a fixed weekly re
 | `No module named 'modules'` when the client starts the server | `PYTHONPATH` in the client config must be the repo folder |
 | `refused (loop_detected)` | The same call was made 4 times in a row; change the arguments or restart the server deliberately |
 | `refused (rate_limited)` | More than 30 calls in a minute; wait |
+| `Failed building wheel for cryptography` (Intel Mac, new Python) | `.venv/bin/python -m pip install --upgrade pip` then `.venv/bin/pip install --only-binary=:all: "mcp>=2.3,<3"`; if that finds nothing, rebuild `.venv` with Python 3.13 |
+| No "Developer" item in Claude Desktop settings | Edit the file directly: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS), adding the entry from step 6, then Cmd+Q and reopen |
 | `refused (bad_input)` | Give a plain file name from `list_sample_data`, not a path |
 
 ## 11. Status of this guide
 - Steps 3 and 4 and section 9: **run** on 19 Dec 2026 in a Linux workspace, Python 3.13, `mcp` 2.3.0.
 - Starting the server as a separate process and an MCP handshake over stdio: **run** (automated test).
-- Steps 6 to 8 (Claude Desktop on a real machine): **not yet run**. The config shape follows the client's
-  documented format but has not been tested here.
+- Steps 1 to 8 on a real machine: **run** on 19 Dec 2026 on an Intel MacBook Pro (macOS, Python 3.14, `mcp` 2.4.0).
+  Claude called `list_sample_data`, `draft_status_report` and `verify_audit_log` and got a DRAFT and an intact log.
+  This Settings version had no Developer menu, so the config file was edited directly (see Troubleshooting).
 - `PMTK_MCP_LIVE=1`: **not run** (no key in the build workspace).
